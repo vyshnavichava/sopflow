@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sopflow
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_SECRET
+        generateValue: true
+      - key: DEMO_EMAIL
+        value: demo@sopflow.app
+      - key: DEMO_PASSWORD
+        value: sopflow-demo-2026
+      - key: DATABASE_URL
+        sync: false
