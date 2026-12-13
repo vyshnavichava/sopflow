@@ -16,4 +16,10 @@ services:
       - key: DEMO_PASSWORD
         value: sopflow-demo-2026
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: sopflow-db
+          property: connectionString
+
+databases:
+  - name: sopflow-db
+    plan: free
