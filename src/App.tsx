@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { PublicProcedurePage } from './pages/PublicProcedurePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SopEditorPage } from './pages/SopEditorPage';
+import { SopRunPage } from './pages/SopRunPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { workspace, loading } = useAuth();
@@ -70,6 +71,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <SopEditorPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dashboard/sops/:id/run"
+            element={
+              <ProtectedRoute>
+                <SopRunPage />
               </ProtectedRoute>
             }
           />

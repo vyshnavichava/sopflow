@@ -26,3 +26,12 @@
 .animate-fade-in-up {
   animation: fadeInUp 0.25s ease-out both;
 }
+
+@media print {
+  body {
+    background-color: #ffffff !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

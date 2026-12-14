@@ -197,7 +197,23 @@ export function createOAuthRouter(): Router {
       res.status(400).send('Unknown client_id. Please register via /oauth/register first.');
       return;
     } else {
-      clientName = new URL(clientId).hostname;
+      try {
+        clientName = new URL(clientId).hostname;
+      } catch {
+        res.status(400).send('Invalid client_id URL.');
+        return;
+      }
+    }
+
+    try {
+      const parsedRedirect = new URL(redirectUri);
+      if (parsedRedirect.protocol !== 'http:' && parsedRedirect.protocol !== 'https:') {
+        res.status(400).send('Invalid redirect_uri protocol.');
+        return;
+      }
+    } catch {
+      res.status(400).send('Invalid redirect_uri.');
+      return;
     }
 
     const demoEmail = process.env.DEMO_EMAIL || 'demo@sopflow.app';
@@ -261,7 +277,17 @@ export function createOAuthRouter(): Router {
       [code, clientId, ws.id, redirectUri, codeChallenge, codeChallengeMethod, resource || null, expiresAt]
     );
 
-    const target = new URL(redirectUri);
+    let target: URL;
+    try {
+      target = new URL(redirectUri);
+      if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+        res.status(400).send('Invalid redirect_uri protocol.');
+        return;
+      }
+    } catch {
+      res.status(400).send('Invalid redirect_uri.');
+      return;
+    }
     target.searchParams.set('code', code);
     if (state) target.searchParams.set('state', state);
     res.redirect(302, target.toString());

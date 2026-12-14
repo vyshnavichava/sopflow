@@ -1,4 +1,10 @@
-import type { DashboardStats, ProcedureRun, Sop, WorkspaceInfo } from './types';
+import type {
+  DashboardStats,
+  ProcedureRun,
+  ProcedureRunHistoryItem,
+  Sop,
+  WorkspaceInfo,
+} from './types';
 
 const TOKEN_KEY = 'sopflow_token';
 
@@ -118,6 +124,39 @@ export const api = {
       method: 'DELETE',
     });
   },
+  // Workspace Run Mode endpoints
+  getSopRuns(id: string) {
+    return request<{ runs: ProcedureRunHistoryItem[] }>(
+      `/api/sops/${encodeURIComponent(id)}/runs`
+    );
+  },
+  startOrResumeWorkspaceRun(id: string, runnerName: string, runId?: string) {
+    return request<{ run: ProcedureRun; completions: Record<string, boolean> }>(
+      `/api/sops/${encodeURIComponent(id)}/runs`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ runner_name: runnerName, run_id: runId }),
+      }
+    );
+  },
+  toggleWorkspaceStepCompletion(id: string, runId: string, stepId: string, completed: boolean) {
+    return request<{ run: ProcedureRun; completions: Record<string, boolean> }>(
+      `/api/sops/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/steps/${encodeURIComponent(stepId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ completed }),
+      }
+    );
+  },
+  completeWorkspaceRun(id: string, runId: string, runnerName?: string) {
+    return request<{ run: ProcedureRun; completions: Record<string, boolean> }>(
+      `/api/sops/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/complete`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ runner_name: runnerName }),
+      }
+    );
+  },
   // Public procedure endpoints
   getPublicSop(shareToken: string) {
     return request<{
@@ -132,6 +171,7 @@ export const api = {
         updated_at: string;
         steps: { id: string; step_order: number; title: string; instructions: string }[];
       };
+      recent_runs: ProcedureRunHistoryItem[];
     }>(`/api/public/p/${encodeURIComponent(shareToken)}`);
   },
   startOrResumeRun(shareToken: string, runnerName: string, runId?: string) {

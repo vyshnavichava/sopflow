@@ -10,6 +10,7 @@ import {
   FileText,
   Globe,
   Layers,
+  Play,
   PlugZap,
   Plus,
   RefreshCw,
@@ -31,6 +32,7 @@ export function DashboardOverview({
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [sops, setSops] = useState<Sop[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -46,6 +48,7 @@ export function DashboardOverview({
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
+    setLoadError(null);
     try {
       const [statsRes, sopsRes] = await Promise.all([
         api.getStats(),
@@ -54,7 +57,9 @@ export function DashboardOverview({
       setStats(statsRes.stats);
       setSops(sopsRes.sops);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load SOPs');
+      const message = err instanceof Error ? err.message : 'Failed to load SOPs';
+      setLoadError(message);
+      showToast(message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -264,7 +269,7 @@ export function DashboardOverview({
               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
             >
               <option value="all">All Sources</option>
-              <option value="claude_mcp">Created via Claude MCP</option>
+              <option value="claude_mcp">Created by Claude</option>
               <option value="manual">Created Manually</option>
               <option value="sample">Sample Demo</option>
             </select>
@@ -307,6 +312,19 @@ export function DashboardOverview({
         {loading ? (
           <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
             Loading procedures from database...
+          </div>
+        ) : loadError ? (
+          <div className="bg-white border border-rose-200 rounded-xl p-8 text-center space-y-3">
+            <p className="text-base font-semibold text-rose-800">Unable to load procedures</p>
+            <p className="text-sm text-rose-600">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </button>
           </div>
         ) : filteredSops.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
@@ -371,6 +389,15 @@ export function DashboardOverview({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/dashboard/sops/${sop.id}/run`)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-[#4F46E5] hover:bg-indigo-100 transition-colors cursor-pointer"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Run
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => navigate(`/dashboard/sops/${sop.id}`)}

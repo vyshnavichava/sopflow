@@ -39,12 +39,18 @@ const MCP_TOOLS = [
     description: 'Updates an existing SOP’s metadata or checklist steps in the persistent database.',
     params: 'sop_id, title?, description?, category?, estimated_minutes?, steps?',
   },
+  {
+    name: 'publish_sop',
+    description: 'Publishes (or unpublishes) an SOP and returns its unguessable public share URL (/p/<token>).',
+    params: 'sop_id, publish? (boolean, default true)',
+  },
 ];
 
 export function ConnectClaudePage() {
   const mcpUrl = `${window.location.origin}/mcp`;
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [bearerToken, setBearerToken] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
   const [generatingToken, setGeneratingToken] = useState(false);
 
   const copyText = async (key: string, text: string) => {
@@ -55,9 +61,12 @@ export function ConnectClaudePage() {
 
   const handleGenerateToken = async () => {
     setGeneratingToken(true);
+    setTokenError(null);
     try {
       const res = await api.generateMcpToken();
       setBearerToken(res.access_token);
+    } catch (err) {
+      setTokenError(err instanceof Error ? err.message : 'Failed to generate Bearer token');
     } finally {
       setGeneratingToken(false);
     }
@@ -256,6 +265,12 @@ export function ConnectClaudePage() {
               {generatingToken ? 'Generating...' : 'Generate Bearer Token'}
             </button>
           </div>
+
+          {tokenError && (
+            <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">
+              {tokenError}
+            </div>
+          )}
 
           {bearerToken && (
             <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex items-center justify-between gap-3">

@@ -8,14 +8,17 @@ import {
   Copy,
   ExternalLink,
   Globe,
+  History,
+  Play,
   Plus,
   Save,
+  ShieldAlert,
   Trash2,
 } from 'lucide-react';
 import { api } from '../api';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { SourceBadge, StatusBadge } from '../components/Logo';
-import type { Sop } from '../types';
+import type { ProcedureRunHistoryItem, Sop } from '../types';
 
 const PRESET_CATEGORIES = [
   'HR',
@@ -40,6 +43,7 @@ export function SopEditorPage() {
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [sop, setSop] = useState<Sop | null>(null);
+  const [runs, setRuns] = useState<ProcedureRunHistoryItem[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('Operations');
@@ -69,11 +73,12 @@ export function SopEditorPage() {
 
     let cancelled = false;
     setLoading(true);
-    api
-      .getSop(id)
-      .then(({ sop: fetched }) => {
+    setError(null);
+    Promise.all([api.getSop(id), api.getSopRuns(id)])
+      .then(([{ sop: fetched }, { runs: fetchedRuns }]) => {
         if (cancelled) return;
         setSop(fetched);
+        setRuns(fetchedRuns);
         setTitle(fetched.title);
         setDescription(fetched.description);
         setCategory(fetched.category);
@@ -224,6 +229,13 @@ export function SopEditorPage() {
           </Link>
           {!isNew && sop && (
             <>
+              <Link
+                to={`/dashboard/sops/${sop.id}/run`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-[#4F46E5] hover:bg-indigo-100"
+              >
+                <Play className="h-4 w-4" />
+                Run SOP
+              </Link>
               <button
                 type="button"
                 disabled={saving}
@@ -270,6 +282,20 @@ export function SopEditorPage() {
       {loading ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
           Loading SOP...
+        </div>
+      ) : !isNew && !sop ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center max-w-md mx-auto space-y-3">
+          <div className="h-11 w-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+          <h2 className="text-lg font-bold text-[#0F172A]">SOP Not Found</h2>
+          <p className="text-sm text-slate-600">{error || 'The requested SOP could not be loaded.'}</p>
+          <Link
+            to="/dashboard/sops"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            Back to All SOPs
+          </Link>
         </div>
       ) : (
         <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
@@ -525,6 +551,58 @@ export function SopEditorPage() {
               </div>
             </div>
           </div>
+
+          {/* Stored Run History */}
+          {!isNew && sop && (
+            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-[#4F46E5]" />
+                  <h2 className="text-base font-semibold text-[#0F172A]">
+                    Execution Run History ({sop.completed_runs_count} completed)
+                  </h2>
+                </div>
+                <Link
+                  to={`/dashboard/sops/${sop.id}/run`}
+                  className="text-xs font-semibold text-[#4F46E5] hover:underline"
+                >
+                  Open Run Mode &rarr;
+                </Link>
+              </div>
+              {runs.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No runs recorded for this SOP yet. Click Run SOP or share the public link to start tracking completions.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {runs.map((r) => (
+                    <div
+                      key={r.id}
+                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            r.status === 'completed' ? 'bg-emerald-500' : 'bg-amber-400'
+                          }`}
+                        />
+                        <span className="font-semibold text-[#0F172A]">{r.runner_name}</span>
+                        <span className="text-slate-500">
+                          &middot; {r.status === 'completed' ? 'Completed' : 'In progress'} ({r.completed_steps}/
+                          {r.total_steps} steps)
+                        </span>
+                      </div>
+                      <span className="text-slate-500">
+                        {r.completed_at
+                          ? new Date(r.completed_at).toLocaleString()
+                          : new Date(r.started_at).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </form>
       )}
     </DashboardLayout>

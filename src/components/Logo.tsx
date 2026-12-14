@@ -28,7 +28,7 @@ export function SourceBadge({ source }: { source: CreationSource }) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
         <Sparkles className="h-3 w-3" />
-        Claude MCP
+        Created by Claude
       </span>
     );
   }

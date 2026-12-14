@@ -3,15 +3,20 @@ import { ZodError } from 'zod';
 import { requireApiAuth, type AuthenticatedRequest } from './auth.js';
 import {
   completeProcedureRun,
+  completeWorkspaceProcedureRun,
   createOrGetRun,
+  createOrGetWorkspaceRun,
   createSop,
   deleteSop,
   getDashboardStats,
   getPublishedSopByShareToken,
   getSopById,
+  getWorkspaceSopRuns,
+  listRunsForSop,
   listSops,
   setSopPublishStatus,
   toggleStepCompletion,
+  toggleWorkspaceStepCompletion,
   updateSop,
 } from './sop-service.js';
 
@@ -42,6 +47,7 @@ export function createApiRouter(): Router {
         res.status(404).json({ error: 'Published procedure not found' });
         return;
       }
+      const recentRuns = await listRunsForSop(sop.id, 10);
       // Return only public-safe fields
       res.json({
         sop: {
@@ -60,6 +66,7 @@ export function createApiRouter(): Router {
             instructions: st.instructions,
           })),
         },
+        recent_runs: recentRuns.filter((r) => r.status === 'completed'),
       });
     } catch (err) {
       handleValidationOrServerError(res, err);
@@ -209,6 +216,87 @@ export function createApiRouter(): Router {
       handleValidationOrServerError(res, err);
     }
   });
+
+  // Authenticated workspace Run Mode & Run History routes
+  router.get('/sops/:id/runs', requireApiAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const runs = await getWorkspaceSopRuns(req.workspaceId!, req.params.id);
+      if (!runs) {
+        res.status(404).json({ error: 'SOP not found' });
+        return;
+      }
+      res.json({ runs });
+    } catch (err) {
+      handleValidationOrServerError(res, err);
+    }
+  });
+
+  router.post('/sops/:id/runs', requireApiAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const runnerName = String(req.body?.runner_name || req.userEmail || 'Workspace Member');
+      const existingRunId = req.body?.run_id ? String(req.body.run_id) : undefined;
+      const result = await createOrGetWorkspaceRun(
+        req.workspaceId!,
+        req.params.id,
+        runnerName,
+        existingRunId
+      );
+      if (!result) {
+        res.status(404).json({ error: 'SOP not found' });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      handleValidationOrServerError(res, err);
+    }
+  });
+
+  router.patch(
+    '/sops/:id/runs/:runId/steps/:stepId',
+    requireApiAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const completed = Boolean(req.body?.completed);
+        const result = await toggleWorkspaceStepCompletion(
+          req.workspaceId!,
+          req.params.id,
+          req.params.runId,
+          req.params.stepId,
+          completed
+        );
+        if (!result) {
+          res.status(404).json({ error: 'Procedure run or step not found' });
+          return;
+        }
+        res.json(result);
+      } catch (err) {
+        handleValidationOrServerError(res, err);
+      }
+    }
+  );
+
+  router.post(
+    '/sops/:id/runs/:runId/complete',
+    requireApiAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const runnerName = req.body?.runner_name ? String(req.body.runner_name) : undefined;
+        const result = await completeWorkspaceProcedureRun(
+          req.workspaceId!,
+          req.params.id,
+          req.params.runId,
+          runnerName
+        );
+        if (!result) {
+          res.status(404).json({ error: 'Procedure run not found' });
+          return;
+        }
+        res.json(result);
+      } catch (err) {
+        handleValidationOrServerError(res, err);
+      }
+    }
+  );
 
   return router;
 }

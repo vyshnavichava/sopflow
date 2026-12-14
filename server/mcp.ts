@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { getPublicOrigin, type AuthenticatedRequest } from './auth.js';
-import { createSop, getSopById, listSops, updateSop } from './sop-service.js';
+import { createSop, getSopById, listSops, setSopPublishStatus, updateSop } from './sop-service.js';
 
 function createWorkspaceMcpServer(workspaceId: string, origin: string): McpServer {
   const server = new McpServer({
@@ -86,22 +86,30 @@ function createWorkspaceMcpServer(workspaceId: string, origin: string): McpServe
       category: z.string().optional().describe('Optional filter by category'),
     },
     async ({ status, category }) => {
-      const sops = await listSops(workspaceId, { status, category });
-      const items = sops.map((s) => ({
-        id: s.id,
-        title: s.title,
-        category: s.category,
-        status: s.status,
-        creation_source: s.creation_source,
-        estimated_minutes: s.estimated_minutes,
-        step_count: s.step_count,
-        editing_url: `${origin}/dashboard/sops/${s.id}`,
-        share_url: s.share_token ? `${origin}/p/${s.share_token}` : null,
-        updated_at: s.updated_at,
-      }));
-      return {
-        content: [{ type: 'text', text: JSON.stringify({ count: items.length, sops: items }, null, 2) }],
-      };
+      try {
+        const sops = await listSops(workspaceId, { status, category });
+        const items = sops.map((s) => ({
+          id: s.id,
+          title: s.title,
+          category: s.category,
+          status: s.status,
+          creation_source: s.creation_source,
+          estimated_minutes: s.estimated_minutes,
+          step_count: s.step_count,
+          editing_url: `${origin}/dashboard/sops/${s.id}`,
+          share_url: s.share_token ? `${origin}/p/${s.share_token}` : null,
+          updated_at: s.updated_at,
+        }));
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ count: items.length, sops: items }, null, 2) }],
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to list SOPs';
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Error listing SOPs: ${msg}` }],
+        };
+      }
     }
   );
 
@@ -112,21 +120,29 @@ function createWorkspaceMcpServer(workspaceId: string, origin: string): McpServe
       sop_id: z.string().min(1).describe('The unique SOP ID (e.g., sop_a1b2c3...)'),
     },
     async ({ sop_id }) => {
-      const sop = await getSopById(workspaceId, sop_id);
-      if (!sop) {
+      try {
+        const sop = await getSopById(workspaceId, sop_id);
+        if (!sop) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `SOP "${sop_id}" was not found in this workspace.` }],
+          };
+        }
+        const payload = {
+          ...sop,
+          editing_url: `${origin}/dashboard/sops/${sop.id}`,
+          share_url: sop.share_token ? `${origin}/p/${sop.share_token}` : null,
+        };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to retrieve SOP';
         return {
           isError: true,
-          content: [{ type: 'text', text: `SOP "${sop_id}" was not found in this workspace.` }],
+          content: [{ type: 'text', text: `Error retrieving SOP: ${msg}` }],
         };
       }
-      const payload = {
-        ...sop,
-        editing_url: `${origin}/dashboard/sops/${sop.id}`,
-        share_url: sop.share_token ? `${origin}/p/${sop.share_token}` : null,
-      };
-      return {
-        content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
-      };
     }
   );
 
@@ -183,6 +199,60 @@ function createWorkspaceMcpServer(workspaceId: string, origin: string): McpServe
         return {
           isError: true,
           content: [{ type: 'text', text: `Error updating SOP: ${msg}` }],
+        };
+      }
+    }
+  );
+
+  server.tool(
+    'publish_sop',
+    'Publish or unpublish an existing Standard Operating Procedure in SOPFlow and return its public share URL.',
+    {
+      sop_id: z.string().min(1).describe('The unique SOP ID to publish or unpublish'),
+      publish: z
+        .boolean()
+        .optional()
+        .default(true)
+        .describe('Set true to publish (default) or false to revert to draft'),
+    },
+    async ({ sop_id, publish }) => {
+      try {
+        const targetStatus = publish === false ? 'draft' : 'published';
+        const updated = await setSopPublishStatus(workspaceId, sop_id, targetStatus);
+        if (!updated) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `SOP "${sop_id}" was not found in this workspace.` }],
+          };
+        }
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  sop_id: updated.id,
+                  title: updated.title,
+                  status: updated.status,
+                  share_token: updated.share_token,
+                  share_url:
+                    updated.status === 'published' && updated.share_token
+                      ? `${origin}/p/${updated.share_token}`
+                      : null,
+                  editing_url: `${origin}/dashboard/sops/${updated.id}`,
+                  updated_at: updated.updated_at,
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to update publish status';
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Error updating publish status: ${msg}` }],
         };
       }
     }

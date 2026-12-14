@@ -48,3 +48,8 @@ export interface ProcedureRun {
   started_at: string;
   completed_at: string | null;
 }
+
+export interface ProcedureRunHistoryItem extends ProcedureRun {
+  completed_steps: number;
+  total_steps: number;
+}

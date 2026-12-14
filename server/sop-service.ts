@@ -300,17 +300,49 @@ export async function getPublishedSopByShareToken(shareToken: string): Promise<S
   };
 }
 
-export async function createOrGetRun(
-  shareToken: string,
+export interface ProcedureRunWithCounts extends ProcedureRun {
+  completed_steps: number;
+  total_steps: number;
+}
+
+export async function listRunsForSop(sopId: string, limit = 20): Promise<ProcedureRunWithCounts[]> {
+  const db = getDb();
+  const runs = await db.query<ProcedureRun>(
+    `SELECT * FROM procedure_runs WHERE sop_id = $1 ORDER BY started_at DESC LIMIT $2`,
+    [sopId, limit]
+  );
+  if (runs.length === 0) return [];
+
+  const totalRow = await db.queryOne<{ cnt: number | string }>(
+    'SELECT COUNT(*) AS cnt FROM sop_steps WHERE sop_id = $1',
+    [sopId]
+  );
+  const totalSteps = Number(totalRow?.cnt ?? 0);
+
+  const completionRows = await db.query<{ run_id: string; cnt: number | string }>(
+    `SELECT sc.run_id, COUNT(*) AS cnt
+     FROM step_completions sc
+     INNER JOIN procedure_runs pr ON pr.id = sc.run_id
+     WHERE pr.sop_id = $1 AND sc.completed = 1
+     GROUP BY sc.run_id`,
+    [sopId]
+  );
+
+  const countMap = new Map<string, number>();
+  for (const r of completionRows) countMap.set(r.run_id, Number(r.cnt));
+
+  return runs.map((r) => ({
+    ...r,
+    completed_steps: countMap.get(r.id) ?? 0,
+    total_steps: totalSteps,
+  }));
+}
+
+async function createOrGetRunForSop(
+  sop: SopWithSteps,
   runnerName: string,
   existingRunId?: string
-): Promise<{
-  run: ProcedureRun;
-  completions: Record<string, boolean>;
-} | null> {
-  const sop = await getPublishedSopByShareToken(shareToken);
-  if (!sop) return null;
-
+): Promise<{ run: ProcedureRun; completions: Record<string, boolean> }> {
   const db = getDb();
 
   if (existingRunId) {
@@ -356,15 +388,12 @@ export async function createOrGetRun(
   return { run, completions };
 }
 
-export async function toggleStepCompletion(
-  shareToken: string,
+async function toggleStepForSop(
+  sop: SopWithSteps,
   runId: string,
   stepId: string,
   completed: boolean
 ): Promise<{ run: ProcedureRun; completions: Record<string, boolean> } | null> {
-  const sop = await getPublishedSopByShareToken(shareToken);
-  if (!sop) return null;
-
   const db = getDb();
   const run = await db.queryOne<ProcedureRun>(
     'SELECT * FROM procedure_runs WHERE id = $1 AND sop_id = $2',
@@ -393,17 +422,14 @@ export async function toggleStepCompletion(
     );
   }
 
-  return createOrGetRun(shareToken, run.runner_name, runId);
+  return createOrGetRunForSop(sop, run.runner_name, runId);
 }
 
-export async function completeProcedureRun(
-  shareToken: string,
+async function completeRunForSop(
+  sop: SopWithSteps,
   runId: string,
   runnerName?: string
 ): Promise<{ run: ProcedureRun; completions: Record<string, boolean> } | null> {
-  const sop = await getPublishedSopByShareToken(shareToken);
-  if (!sop) return null;
-
   const db = getDb();
   const run = await db.queryOne<ProcedureRun>(
     'SELECT * FROM procedure_runs WHERE id = $1 AND sop_id = $2',
@@ -419,5 +445,83 @@ export async function completeProcedureRun(
     [nextRunner, now, runId]
   );
 
-  return createOrGetRun(shareToken, nextRunner, runId);
+  return createOrGetRunForSop(sop, nextRunner, runId);
+}
+
+// Workspace run mode functions (draft or published)
+export async function getWorkspaceSopRuns(
+  workspaceId: string,
+  sopId: string
+): Promise<ProcedureRunWithCounts[] | null> {
+  const sop = await getSopById(workspaceId, sopId);
+  if (!sop) return null;
+  return listRunsForSop(sop.id);
+}
+
+export async function createOrGetWorkspaceRun(
+  workspaceId: string,
+  sopId: string,
+  runnerName: string,
+  existingRunId?: string
+): Promise<{ run: ProcedureRun; completions: Record<string, boolean> } | null> {
+  const sop = await getSopById(workspaceId, sopId);
+  if (!sop) return null;
+  return createOrGetRunForSop(sop, runnerName, existingRunId);
+}
+
+export async function toggleWorkspaceStepCompletion(
+  workspaceId: string,
+  sopId: string,
+  runId: string,
+  stepId: string,
+  completed: boolean
+): Promise<{ run: ProcedureRun; completions: Record<string, boolean> } | null> {
+  const sop = await getSopById(workspaceId, sopId);
+  if (!sop) return null;
+  return toggleStepForSop(sop, runId, stepId, completed);
+}
+
+export async function completeWorkspaceProcedureRun(
+  workspaceId: string,
+  sopId: string,
+  runId: string,
+  runnerName?: string
+): Promise<{ run: ProcedureRun; completions: Record<string, boolean> } | null> {
+  const sop = await getSopById(workspaceId, sopId);
+  if (!sop) return null;
+  return completeRunForSop(sop, runId, runnerName);
+}
+
+export async function createOrGetRun(
+  shareToken: string,
+  runnerName: string,
+  existingRunId?: string
+): Promise<{
+  run: ProcedureRun;
+  completions: Record<string, boolean>;
+} | null> {
+  const sop = await getPublishedSopByShareToken(shareToken);
+  if (!sop) return null;
+  return createOrGetRunForSop(sop, runnerName, existingRunId);
+}
+
+export async function toggleStepCompletion(
+  shareToken: string,
+  runId: string,
+  stepId: string,
+  completed: boolean
+): Promise<{ run: ProcedureRun; completions: Record<string, boolean> } | null> {
+  const sop = await getPublishedSopByShareToken(shareToken);
+  if (!sop) return null;
+  return toggleStepForSop(sop, runId, stepId, completed);
+}
+
+export async function completeProcedureRun(
+  shareToken: string,
+  runId: string,
+  runnerName?: string
+): Promise<{ run: ProcedureRun; completions: Record<string, boolean> } | null> {
+  const sop = await getPublishedSopByShareToken(shareToken);
+  if (!sop) return null;
+  return completeRunForSop(sop, runId, runnerName);
 }

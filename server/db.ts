@@ -54,6 +54,9 @@ function createPostgresAdapter(connectionString: string): DbAdapter {
     connectionString,
     ssl: isLocal ? false : { rejectUnauthorized: false },
   });
+  pool.on('error', (err) => {
+    console.error('[DB Pool] Idle PostgreSQL client error:', err);
+  });
 
   return {
     isPostgres: true,
