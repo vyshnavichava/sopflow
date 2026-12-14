@@ -314,20 +314,19 @@ export async function listRunsForSop(
   workspaceId?: string
 ): Promise<ProcedureRunWithCounts[]> {
   const db = getDb();
-  const runs = workspaceId
-    ? await db.query<ProcedureRun>(
-        `SELECT pr.*
-         FROM procedure_runs pr
-         INNER JOIN sops s ON s.id = pr.sop_id
-         WHERE pr.sop_id = $1 AND s.workspace_id = $2
-         ORDER BY pr.started_at DESC
-         LIMIT $3`,
-        [sopId, workspaceId, limit]
-      )
-    : await db.query<ProcedureRun>(
-        `SELECT * FROM procedure_runs WHERE sop_id = $1 ORDER BY started_at DESC LIMIT $2`,
-        [sopId, limit]
-      );
+  // Keep empty runs resumable, but exclude them before applying the history limit.
+  const runs = await db.query<ProcedureRun>(
+    `SELECT pr.* FROM procedure_runs pr
+     INNER JOIN sops s ON s.id = pr.sop_id
+     WHERE pr.sop_id = $1
+       ${workspaceId !== undefined ? "AND s.workspace_id = $2" : ""}
+       AND (pr.status = 'completed' OR EXISTS (
+         SELECT 1 FROM step_completions sc WHERE sc.run_id = pr.id AND sc.completed = 1
+       ))
+     ORDER BY pr.started_at DESC
+     LIMIT ${workspaceId !== undefined ? '$3' : '$2'}`,
+    workspaceId !== undefined ? [sopId, workspaceId, limit] : [sopId, limit]
+  );
   if (runs.length === 0) return [];
 
   const totalRow = await db.queryOne<{ cnt: number | string }>(
