@@ -398,14 +398,14 @@ export function SopEditorPage() {
                 <label className="block text-sm font-medium text-slate-700 mb-1.5" htmlFor="sop-cat">
                   Category
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <select
                     id="sop-cat"
                     value={PRESET_CATEGORIES.includes(category) ? category : '__custom__'}
                     onChange={(e) => {
                       if (e.target.value !== '__custom__') setCategory(e.target.value);
                     }}
-                    className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
+                    className="w-full sm:flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
                   >
                     {PRESET_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -421,7 +421,7 @@ export function SopEditorPage() {
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     placeholder="Custom category"
-                    className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
+                    className="w-full sm:w-40 min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
                   />
                 </div>
               </div>
@@ -531,7 +531,7 @@ export function SopEditorPage() {
               ))}
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <button
                 type="button"
                 onClick={addStep}
@@ -541,7 +541,7 @@ export function SopEditorPage() {
                 Add Another Step
               </button>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {(!sop || sop.status === 'draft') && (
                   <button
                     type="button"
