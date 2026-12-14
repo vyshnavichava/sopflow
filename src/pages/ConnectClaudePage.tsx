@@ -159,7 +159,7 @@ export function ConnectClaudePage() {
           )}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
-            <div className="flex-1 rounded-lg bg-[#F8FAFC] border border-slate-200 px-4 py-2.5 font-mono text-sm text-[#0F172A] break-all">
+            <div className="flex-1 rounded-lg bg-[#F8FAFC] border border-slate-200 px-3.5 sm:px-4 py-2.5 font-mono text-xs sm:text-sm text-[#0F172A] break-all">
               {mcpUrl}
             </div>
             <button
