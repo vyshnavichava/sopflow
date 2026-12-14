@@ -185,7 +185,7 @@ export function LandingPage() {
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-semibold text-[#4F46E5]">
                         <Sparkles className="h-3 w-3" />
-                        Claude MCP
+                        Created by Claude
                       </span>
                     </div>
                     <span className="text-xs text-slate-400 font-mono">HR &middot; 25 min</span>

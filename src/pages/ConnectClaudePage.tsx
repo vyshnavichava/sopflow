@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   Check,
   Copy,
   KeyRound,
   PlugZap,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Terminal,
@@ -41,8 +42,15 @@ const MCP_TOOLS = [
   },
   {
     name: 'publish_sop',
-    description: 'Publishes (or unpublishes) an SOP and returns its unguessable public share URL (/p/<token>).',
-    params: 'sop_id, publish? (boolean, default true)',
+    description:
+      'Makes an SOP publicly accessible by generating a shareable /p/<token> URL that anyone with the link can view and run without logging in (Claude confirms before calling).',
+    params: 'sop_id',
+  },
+  {
+    name: 'unpublish_sop',
+    description:
+      'Reverts a published SOP back to draft status, immediately disabling its public /p/<token> share link.',
+    params: 'sop_id',
   },
 ];
 
@@ -52,6 +60,25 @@ export function ConnectClaudePage() {
   const [bearerToken, setBearerToken] = useState<string | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [generatingToken, setGeneratingToken] = useState(false);
+  const [endpointStatus, setEndpointStatus] = useState<'checking' | 'ready' | 'error'>('checking');
+  const [endpointError, setEndpointError] = useState<string | null>(null);
+
+  const checkEndpoint = useCallback(async () => {
+    setEndpointStatus('checking');
+    setEndpointError(null);
+    try {
+      const res = await fetch('/.well-known/oauth-protected-resource');
+      if (!res.ok) throw new Error(`Metadata check returned HTTP ${res.status}`);
+      setEndpointStatus('ready');
+    } catch (err) {
+      setEndpointStatus('error');
+      setEndpointError(err instanceof Error ? err.message : 'Unable to reach MCP metadata endpoint');
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkEndpoint();
+  }, [checkEndpoint]);
 
   const copyText = async (key: string, text: string) => {
     await navigator.clipboard.writeText(text);
@@ -96,11 +123,40 @@ export function ConnectClaudePage() {
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Active Endpoint
-            </span>
+            {endpointStatus === 'checking' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600">
+                <RefreshCw className="h-3 w-3 animate-spin" />
+                Checking Endpoint...
+              </span>
+            ) : endpointStatus === 'error' ? (
+              <button
+                type="button"
+                onClick={() => void checkEndpoint()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Endpoint Unreachable &middot; Retry
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Active Endpoint
+              </span>
+            )}
           </div>
+
+          {endpointError && (
+            <div className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 flex items-center justify-between gap-2">
+              <span>{endpointError}</span>
+              <button
+                type="button"
+                onClick={() => void checkEndpoint()}
+                className="font-semibold underline shrink-0 cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="flex-1 rounded-lg bg-[#F8FAFC] border border-slate-200 px-4 py-2.5 font-mono text-sm text-[#0F172A] break-all">
@@ -209,18 +265,22 @@ export function ConnectClaudePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {MCP_TOOLS.map((tool) => (
-              <div
-                key={tool.name}
-                className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-1.5"
-              >
-                <div className="font-mono text-sm font-bold text-[#4F46E5]">{tool.name}</div>
-                <p className="text-xs text-slate-600 leading-relaxed">{tool.description}</p>
-                <div className="pt-1 text-[11px] font-mono text-slate-500">
-                  Params: {tool.params}
+            {MCP_TOOLS.length === 0 ? (
+              <p className="text-sm text-slate-500">No MCP tools configured.</p>
+            ) : (
+              MCP_TOOLS.map((tool) => (
+                <div
+                  key={tool.name}
+                  className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-1.5 min-w-0"
+                >
+                  <div className="font-mono text-sm font-bold text-[#4F46E5]">{tool.name}</div>
+                  <p className="text-xs text-slate-600 leading-relaxed">{tool.description}</p>
+                  <div className="pt-1 text-[11px] font-mono text-slate-500 break-words">
+                    Params: {tool.params}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -267,8 +327,15 @@ export function ConnectClaudePage() {
           </div>
 
           {tokenError && (
-            <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">
-              {tokenError}
+            <div className="rounded-lg bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 flex items-center justify-between gap-2">
+              <span>{tokenError}</span>
+              <button
+                type="button"
+                onClick={() => void handleGenerateToken()}
+                className="font-semibold underline shrink-0 cursor-pointer"
+              >
+                Retry
+              </button>
             </div>
           )}
 

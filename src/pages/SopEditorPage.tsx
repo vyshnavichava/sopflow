@@ -11,6 +11,7 @@ import {
   History,
   Play,
   Plus,
+  RefreshCw,
   Save,
   ShieldAlert,
   Trash2,
@@ -18,6 +19,7 @@ import {
 import { api } from '../api';
 import { DashboardLayout } from '../components/DashboardLayout';
 import { SourceBadge, StatusBadge } from '../components/Logo';
+import { RunHistoryList } from '../components/RunHistoryList';
 import type { ProcedureRunHistoryItem, Sop } from '../types';
 
 const PRESET_CATEGORIES = [
@@ -41,6 +43,7 @@ export function SopEditorPage() {
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(!isNew);
+  const [reloadTick, setReloadTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [sop, setSop] = useState<Sop | null>(null);
   const [runs, setRuns] = useState<ProcedureRunHistoryItem[]>([]);
@@ -99,7 +102,7 @@ export function SopEditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, isNew]);
+  }, [id, isNew, reloadTick]);
 
   const addStep = () => {
     setSteps((prev) => [...prev, { title: '', instructions: '' }]);
@@ -288,14 +291,24 @@ export function SopEditorPage() {
           <div className="h-11 w-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
             <ShieldAlert className="h-5 w-5" />
           </div>
-          <h2 className="text-lg font-bold text-[#0F172A]">SOP Not Found</h2>
+          <h2 className="text-lg font-bold text-[#0F172A]">Unable to Load SOP</h2>
           <p className="text-sm text-slate-600">{error || 'The requested SOP could not be loaded.'}</p>
-          <Link
-            to="/dashboard/sops"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Back to All SOPs
-          </Link>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </button>
+            <Link
+              to="/dashboard/sops"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Back to All SOPs
+            </Link>
+          </div>
         </div>
       ) : (
         <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
@@ -554,14 +567,8 @@ export function SopEditorPage() {
 
           {/* Stored Run History */}
           {!isNew && sop && (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <History className="h-4 w-4 text-[#4F46E5]" />
-                  <h2 className="text-base font-semibold text-[#0F172A]">
-                    Execution Run History ({sop.completed_runs_count} completed)
-                  </h2>
-                </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-end">
                 <Link
                   to={`/dashboard/sops/${sop.id}/run`}
                   className="text-xs font-semibold text-[#4F46E5] hover:underline"
@@ -569,38 +576,11 @@ export function SopEditorPage() {
                   Open Run Mode &rarr;
                 </Link>
               </div>
-              {runs.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  No runs recorded for this SOP yet. Click Run SOP or share the public link to start tracking completions.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {runs.map((r) => (
-                    <div
-                      key={r.id}
-                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            r.status === 'completed' ? 'bg-emerald-500' : 'bg-amber-400'
-                          }`}
-                        />
-                        <span className="font-semibold text-[#0F172A]">{r.runner_name}</span>
-                        <span className="text-slate-500">
-                          &middot; {r.status === 'completed' ? 'Completed' : 'In progress'} ({r.completed_steps}/
-                          {r.total_steps} steps)
-                        </span>
-                      </div>
-                      <span className="text-slate-500">
-                        {r.completed_at
-                          ? new Date(r.completed_at).toLocaleString()
-                          : new Date(r.started_at).toLocaleString()}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <RunHistoryList
+                runs={runs}
+                title={`Execution Run History (${sop.completed_runs_count} completed)`}
+                emptyText="No runs recorded for this SOP yet. Click Run SOP or share the public link to start tracking completions."
+              />
             </div>
           )}
         </form>

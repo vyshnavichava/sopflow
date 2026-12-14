@@ -180,9 +180,9 @@ export function DashboardOverview({
       }
     >
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-[#0F172A] text-white px-4 py-3 text-sm font-medium shadow-lg flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-          {toast}
+        <div className="fixed bottom-5 right-5 left-5 sm:left-auto z-50 rounded-xl bg-[#0F172A] text-white px-4 py-3 text-sm font-medium shadow-lg flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span className="truncate">{toast}</span>
         </div>
       )}
 

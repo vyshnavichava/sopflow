@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ShieldAlert } from 'lucide-react';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
 import { api } from '../api';
 import { Logo } from '../components/Logo';
 import { ProcedureRunner, type RunnableSop } from '../components/ProcedureRunner';
@@ -15,44 +15,51 @@ export function PublicProcedurePage() {
   const [runnerName, setRunnerName] = useState('Team Member');
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const storageKey = `sopflow_run_${shareToken}`;
 
-  useEffect(() => {
+  const loadPublic = useCallback(async (isCancelled: () => boolean) => {
     if (!shareToken) return;
-    let cancelled = false;
+    setLoading(true);
+    setNotFound(false);
+    setLoadError(null);
+    setActionError(null);
+    try {
+      const { sop: publicSop, recent_runs } = await api.getPublicSop(shareToken);
+      if (isCancelled()) return;
+      setSop(publicSop);
+      setRecentRuns(recent_runs || []);
 
-    async function load() {
-      setLoading(true);
-      setNotFound(false);
-      setActionError(null);
-      try {
-        const { sop: publicSop, recent_runs } = await api.getPublicSop(shareToken!);
-        if (cancelled) return;
-        setSop(publicSop);
-        setRecentRuns(recent_runs || []);
-
-        const savedRunId = localStorage.getItem(storageKey) || undefined;
-        const runRes = await api.startOrResumeRun(shareToken!, 'Team Member', savedRunId);
-        if (cancelled) return;
-        setRun(runRes.run);
-        setRunnerName(runRes.run.runner_name || 'Team Member');
-        setCompletions(runRes.completions);
-        localStorage.setItem(storageKey, runRes.run.id);
-      } catch {
-        if (!cancelled) setNotFound(true);
-      } finally {
-        if (!cancelled) setLoading(false);
+      const savedRunId = localStorage.getItem(storageKey) || undefined;
+      const runRes = await api.startOrResumeRun(shareToken, 'Team Member', savedRunId);
+      if (isCancelled()) return;
+      setRun(runRes.run);
+      setRunnerName(runRes.run.runner_name || 'Team Member');
+      setCompletions(runRes.completions);
+      localStorage.setItem(storageKey, runRes.run.id);
+    } catch (err) {
+      if (isCancelled()) return;
+      const msg = err instanceof Error ? err.message : 'Failed to load procedure';
+      if (msg.toLowerCase().includes('not found')) {
+        setNotFound(true);
+      } else {
+        setLoadError(msg);
       }
+    } finally {
+      if (!isCancelled()) setLoading(false);
     }
+  }, [shareToken, storageKey]);
 
-    void load();
+  useEffect(() => {
+    let cancelled = false;
+    void loadPublic(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [shareToken, storageKey]);
+  }, [loadPublic]);
 
   const handleToggleStep = async (stepId: string) => {
     if (!shareToken || !run || run.status === 'completed') return;
@@ -107,6 +114,28 @@ export function PublicProcedurePage() {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
         <div className="text-sm text-slate-500">Loading published procedure...</div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center">
+        <div className="bg-white border border-rose-200 rounded-2xl p-8 max-w-md w-full shadow-sm space-y-4">
+          <div className="h-12 w-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-[#0F172A]">Unable to Load Procedure</h1>
+          <p className="text-sm text-slate-600">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadPublic(() => false)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Retry
+          </button>
+        </div>
       </div>
     );
   }

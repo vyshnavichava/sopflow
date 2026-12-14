@@ -28,10 +28,20 @@
 }
 
 @media print {
+  @page {
+    margin: 16mm;
+  }
+
   body {
     background-color: #ffffff !important;
+    color: #0F172A !important;
+    font-size: 11pt;
+    line-height: 1.5;
   }
+
   .print-break-inside-avoid {
     break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
   }
 }

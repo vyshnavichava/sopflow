@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Edit3, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Edit3, RefreshCw, ShieldAlert } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../components/AuthContext';
 import { DashboardLayout } from '../components/DashboardLayout';
@@ -16,6 +16,7 @@ export function SopRunPage() {
   const [recentRuns, setRecentRuns] = useState<ProcedureRunHistoryItem[]>([]);
   const [runnerName, setRunnerName] = useState(workspace?.email || 'Team Member');
   const [loading, setLoading] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,7 @@ export function SopRunPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, storageKey, workspace?.email]);
+  }, [id, storageKey, workspace?.email, reloadTick]);
 
   const handleToggleStep = async (stepId: string) => {
     if (!id || !run || run.status === 'completed') return;
@@ -148,14 +149,24 @@ export function SopRunPage() {
           <div className="h-11 w-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
             <ShieldAlert className="h-5 w-5" />
           </div>
-          <h2 className="text-lg font-bold text-[#0F172A]">Procedure Not Found</h2>
+          <h2 className="text-lg font-bold text-[#0F172A]">Unable to Load Procedure</h2>
           <p className="text-sm text-slate-600">{error || 'Unable to load this SOP.'}</p>
-          <Link
-            to="/dashboard/sops"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Back to All SOPs
-          </Link>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4F46E5] px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </button>
+            <Link
+              to="/dashboard/sops"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Back to All SOPs
+            </Link>
+          </div>
         </div>
       ) : (
         <ProcedureRunner

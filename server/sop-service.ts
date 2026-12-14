@@ -239,7 +239,10 @@ export async function updateSop(
   );
 
   if (input.steps) {
-    await db.execute('DELETE FROM sop_steps WHERE sop_id = $1', [sopId]);
+    await db.execute(
+      'DELETE FROM sop_steps WHERE sop_id IN (SELECT id FROM sops WHERE id = $1 AND workspace_id = $2)',
+      [sopId, workspaceId]
+    );
     for (let i = 0; i < input.steps.length; i++) {
       const step = input.steps[i];
       await db.execute(
@@ -305,12 +308,26 @@ export interface ProcedureRunWithCounts extends ProcedureRun {
   total_steps: number;
 }
 
-export async function listRunsForSop(sopId: string, limit = 20): Promise<ProcedureRunWithCounts[]> {
+export async function listRunsForSop(
+  sopId: string,
+  limit = 20,
+  workspaceId?: string
+): Promise<ProcedureRunWithCounts[]> {
   const db = getDb();
-  const runs = await db.query<ProcedureRun>(
-    `SELECT * FROM procedure_runs WHERE sop_id = $1 ORDER BY started_at DESC LIMIT $2`,
-    [sopId, limit]
-  );
+  const runs = workspaceId
+    ? await db.query<ProcedureRun>(
+        `SELECT pr.*
+         FROM procedure_runs pr
+         INNER JOIN sops s ON s.id = pr.sop_id
+         WHERE pr.sop_id = $1 AND s.workspace_id = $2
+         ORDER BY pr.started_at DESC
+         LIMIT $3`,
+        [sopId, workspaceId, limit]
+      )
+    : await db.query<ProcedureRun>(
+        `SELECT * FROM procedure_runs WHERE sop_id = $1 ORDER BY started_at DESC LIMIT $2`,
+        [sopId, limit]
+      );
   if (runs.length === 0) return [];
 
   const totalRow = await db.queryOne<{ cnt: number | string }>(
@@ -455,7 +472,7 @@ export async function getWorkspaceSopRuns(
 ): Promise<ProcedureRunWithCounts[] | null> {
   const sop = await getSopById(workspaceId, sopId);
   if (!sop) return null;
-  return listRunsForSop(sop.id);
+  return listRunsForSop(sop.id, 20, workspaceId);
 }
 
 export async function createOrGetWorkspaceRun(

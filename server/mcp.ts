@@ -206,19 +206,13 @@ function createWorkspaceMcpServer(workspaceId: string, origin: string): McpServe
 
   server.tool(
     'publish_sop',
-    'Publish or unpublish an existing Standard Operating Procedure in SOPFlow and return its public share URL.',
+    'Make an existing Standard Operating Procedure publicly accessible by generating a shareable URL (/p/<token>) that anyone with the link can view and run without logging in. Confirm with the user before calling this tool because it makes the SOP public.',
     {
-      sop_id: z.string().min(1).describe('The unique SOP ID to publish or unpublish'),
-      publish: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe('Set true to publish (default) or false to revert to draft'),
+      sop_id: z.string().min(1).describe('The unique SOP ID to publish'),
     },
-    async ({ sop_id, publish }) => {
+    async ({ sop_id }) => {
       try {
-        const targetStatus = publish === false ? 'draft' : 'published';
-        const updated = await setSopPublishStatus(workspaceId, sop_id, targetStatus);
+        const updated = await setSopPublishStatus(workspaceId, sop_id, 'published');
         if (!updated) {
           return {
             isError: true,
@@ -235,10 +229,7 @@ function createWorkspaceMcpServer(workspaceId: string, origin: string): McpServe
                   title: updated.title,
                   status: updated.status,
                   share_token: updated.share_token,
-                  share_url:
-                    updated.status === 'published' && updated.share_token
-                      ? `${origin}/p/${updated.share_token}`
-                      : null,
+                  share_url: updated.share_token ? `${origin}/p/${updated.share_token}` : null,
                   editing_url: `${origin}/dashboard/sops/${updated.id}`,
                   updated_at: updated.updated_at,
                 },
@@ -249,10 +240,54 @@ function createWorkspaceMcpServer(workspaceId: string, origin: string): McpServe
           ],
         };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to update publish status';
+        const msg = err instanceof Error ? err.message : 'Failed to publish SOP';
         return {
           isError: true,
-          content: [{ type: 'text', text: `Error updating publish status: ${msg}` }],
+          content: [{ type: 'text', text: `Error publishing SOP: ${msg}` }],
+        };
+      }
+    }
+  );
+
+  server.tool(
+    'unpublish_sop',
+    'Revert a published SOP back to draft status, immediately disabling its public /p/<token> share link.',
+    {
+      sop_id: z.string().min(1).describe('The unique SOP ID to unpublish'),
+    },
+    async ({ sop_id }) => {
+      try {
+        const updated = await setSopPublishStatus(workspaceId, sop_id, 'draft');
+        if (!updated) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `SOP "${sop_id}" was not found in this workspace.` }],
+          };
+        }
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  sop_id: updated.id,
+                  title: updated.title,
+                  status: updated.status,
+                  share_url: null,
+                  editing_url: `${origin}/dashboard/sops/${updated.id}`,
+                  updated_at: updated.updated_at,
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to unpublish SOP';
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Error unpublishing SOP: ${msg}` }],
         };
       }
     }

@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { ZodError } from 'zod';
 import { requireApiAuth, type AuthenticatedRequest } from './auth.js';
 import {
@@ -19,6 +19,42 @@ import {
   toggleWorkspaceStepCompletion,
   updateSop,
 } from './sop-service.js';
+
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const current = buckets.get(ip);
+
+    if (!current || current.resetAt <= now) {
+      buckets.set(ip, { count: 1, resetAt: now + windowMs });
+      if (buckets.size > 5000) {
+        for (const [k, v] of buckets) {
+          if (v.resetAt <= now) buckets.delete(k);
+        }
+      }
+      next();
+      return;
+    }
+
+    if (current.count >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: 'Too many requests. Please wait a moment before submitting again.',
+      });
+      return;
+    }
+
+    current.count += 1;
+    next();
+  };
+}
+
+const publicRunWriteLimiter = createRateLimiter(20, 60 * 1000);
+const publicStepToggleLimiter = createRateLimiter(120, 60 * 1000);
 
 function handleValidationOrServerError(res: Response, err: unknown): void {
   if (err instanceof ZodError) {
@@ -73,7 +109,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.post('/public/p/:shareToken/runs', async (req, res) => {
+  router.post('/public/p/:shareToken/runs', publicRunWriteLimiter, async (req, res) => {
     try {
       const runnerName = String(req.body?.runner_name || 'Team Member');
       const existingRunId = req.body?.run_id ? String(req.body.run_id) : undefined;
@@ -88,7 +124,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.patch('/public/p/:shareToken/runs/:runId/steps/:stepId', async (req, res) => {
+  router.patch('/public/p/:shareToken/runs/:runId/steps/:stepId', publicStepToggleLimiter, async (req, res) => {
     try {
       const completed = Boolean(req.body?.completed);
       const result = await toggleStepCompletion(
@@ -107,7 +143,7 @@ export function createApiRouter(): Router {
     }
   });
 
-  router.post('/public/p/:shareToken/runs/:runId/complete', async (req, res) => {
+  router.post('/public/p/:shareToken/runs/:runId/complete', publicRunWriteLimiter, async (req, res) => {
     try {
       const runnerName = req.body?.runner_name ? String(req.body.runner_name) : undefined;
       const result = await completeProcedureRun(req.params.shareToken, req.params.runId, runnerName);
